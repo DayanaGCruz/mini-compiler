@@ -1,9 +1,5 @@
 # Minimal Compiler for C-Minus
 
-## Demonstration Link
-- Demo video: https://drive.google.com/file/d/14jTo_8ed8iSOY1qkCV36vFBtIe04ao1F/view?usp=sharing 
-- GitHub repository: https://github.com/DayanaGCruz/mini-compiler
-
 ## About
 - Minimal C-Minus compiler for the C-Minus language specification in CST-405.
 - Extended language coverage beyond the starter code: booleans, chars with escape sequences, arrays, structs, typed functions/recursion, `switch`/`while`, ternary/logical operators, and field or array access on simple identifiers.
