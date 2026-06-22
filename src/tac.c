@@ -1571,6 +1571,7 @@ static int emitCallArguments(ASTNode *args) {
     param->arg1Type = argType;
     param->line = args->line;
     appendTAC(param);
+    free(argVal);
   }
   return 1;
 }
@@ -1614,6 +1615,7 @@ char *generateTACExpr(ASTNode *node) {
     instr->resultType = TYPE_BOOL;
     instr->line = node->line;
     appendTAC(instr);
+    free(operand);
     return temp;
   }
 
@@ -1674,6 +1676,8 @@ char *generateTACExpr(ASTNode *node) {
       instr->resultType = TYPE_BOOL;
       instr->line = node->line;
       appendTAC(instr);
+      free(left);
+      free(right);
       return temp;
     }
 
@@ -1717,6 +1721,8 @@ char *generateTACExpr(ASTNode *node) {
     instr->resultType = exprType;
     instr->line = node->line;
     appendTAC(instr);
+    free(left);
+    free(right);
     return temp;
   }
 
@@ -1734,6 +1740,7 @@ char *generateTACExpr(ASTNode *node) {
     instr->resultType = exprType;
     instr->line = node->line;
     appendTAC(instr);
+    free(indexExpr);
     return temp;
   }
 
@@ -1752,6 +1759,7 @@ char *generateTACExpr(ASTNode *node) {
     branch->arg1Type = condType;
     branch->line = node->line;
     appendTAC(branch);
+    free(condValue);
 
     char *trueValue = generateTACExpr(node->data.conditional.trueExpr);
     TACInstr *assignTrue = createTAC(TAC_ASSIGN, trueValue, NULL, resultTemp);
@@ -1759,6 +1767,7 @@ char *generateTACExpr(ASTNode *node) {
     assignTrue->resultType = resultType;
     assignTrue->line = node->line;
     appendTAC(assignTrue);
+    free(trueValue);
 
     appendTAC(createTAC(TAC_GOTO, NULL, NULL, endLabel));
     appendTAC(createTAC(TAC_LABEL, NULL, NULL, falseLabel));
@@ -1769,8 +1778,11 @@ char *generateTACExpr(ASTNode *node) {
     assignFalse->resultType = resultType;
     assignFalse->line = node->line;
     appendTAC(assignFalse);
+    free(falseValue);
 
     appendTAC(createTAC(TAC_LABEL, NULL, NULL, endLabel));
+    free(falseLabel);
+    free(endLabel);
     return resultTemp;
   }
 
@@ -1890,6 +1902,7 @@ void generateTAC(ASTNode *node) {
     instr->arg1Type = valueType;
     instr->resultType = targetType;
     appendTAC(instr);
+    free(expr);
     break;
   }
 
@@ -1898,10 +1911,11 @@ void generateTAC(ASTNode *node) {
     TACInstr *instr = createTAC(TAC_PRINT, expr, NULL, NULL);
     instr->arg1Type = inferNodeType(node->data.expr);
     appendTAC(instr);
+    free(expr);
     break;
   }
   case NODE_EXPR_STMT:
-    (void)generateTACExpr(node->data.expr);
+    free(generateTACExpr(node->data.expr));
     break;
 
   case NODE_STMT_LIST:
@@ -1957,6 +1971,8 @@ void generateTAC(ASTNode *node) {
     instr->resultType = elemType;
     instr->line = node->line;
     appendTAC(instr);
+    free(indexExpr);
+    free(valueExpr);
     break;
   }
 
@@ -1971,6 +1987,7 @@ void generateTAC(ASTNode *node) {
         createTAC(TAC_IFZ, condValue, NULL, elseBranch ? elseLabel : endLabel);
     branch->arg1Type = condType;
     appendTAC(branch);
+    free(condValue);
 
     generateTAC(node->data.if_stmt.thenBranch);
 
@@ -1981,6 +1998,8 @@ void generateTAC(ASTNode *node) {
     }
 
     appendTAC(createTAC(TAC_LABEL, NULL, NULL, endLabel));
+    free(elseLabel);
+    free(endLabel);
     break;
   }
 
@@ -2039,7 +2058,9 @@ void generateTAC(ASTNode *node) {
       branch->arg1Type = TYPE_BOOL;
       branch->line = curr->line;
       appendTAC(branch);
+      free(cmpTemp);
     }
+    free(switchValue);
 
     const char *fallthroughTarget =
         (defaultNode && defaultNode->data.case_stmt.label)
@@ -2055,6 +2076,7 @@ void generateTAC(ASTNode *node) {
 
     appendTAC(createTAC(TAC_LABEL, NULL, NULL, endLabel));
     popBreakLabel();
+    free(endLabel);
     break;
   }
 
@@ -2134,6 +2156,7 @@ void generateTAC(ASTNode *node) {
     instr->resultType = fieldType;
     instr->line = node->line;
     appendTAC(instr);
+    free(valueExpr);
     break;
   }
 
@@ -2164,7 +2187,7 @@ void generateTAC(ASTNode *node) {
     break;
   }
   case NODE_FUNC_CALL:
-    (void)generateTACExpr(node);
+    free(generateTACExpr(node));
     break;
 
   case NODE_RETURN:
@@ -2173,6 +2196,7 @@ void generateTAC(ASTNode *node) {
       TACInstr *instr = createTAC(TAC_RETURN, retVal, NULL, NULL);
       instr->arg1Type = inferNodeType(node->data.return_expr);
       appendTAC(instr);
+      free(retVal);
     } else {
       TACInstr *instr = createTAC(TAC_RETURN, NULL, NULL, NULL);
       instr->resultType = TYPE_VOID;
@@ -2189,6 +2213,7 @@ void generateTAC(ASTNode *node) {
     TACInstr *exitBranch = createTAC(TAC_IFZ, condTemp, NULL, endLabel);
     exitBranch->arg1Type = inferNodeType(node->data.while_stmt.condition);
     appendTAC(exitBranch);
+    free(condTemp);
 
     pushBreakLabel(endLabel);
     generateTAC(node->data.while_stmt.body);
@@ -2196,6 +2221,8 @@ void generateTAC(ASTNode *node) {
 
     appendTAC(createTAC(TAC_GOTO, NULL, NULL, startLabel));
     appendTAC(createTAC(TAC_LABEL, NULL, NULL, endLabel));
+    free(startLabel);
+    free(endLabel);
 
     break;
   }
@@ -2705,6 +2732,12 @@ void optimizeTAC() {
     }
 
     curr = curr->next;
+  }
+
+  /* Free the copy-propagation table's owned strings before returning. */
+  for (int i = 0; i < valueCount; ++i) {
+    free(values[i].var);
+    free(values[i].value);
   }
 
   performDeadCodeElimination();
