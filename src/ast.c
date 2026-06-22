@@ -74,9 +74,159 @@ static ASTNode *allocNode(NodeType type) {
     fprintf(stderr, "Out of memory in AST allocation\n");
     exit(1);
   }
+  memset(node, 0, sizeof(*node));
   node->type = type;
   node->line = yylineno;
   return node;
+}
+
+/* Recursively free an AST subtree, including the heap strings each node owns.
+ * allocNode() zeroes every node, so unset pointers are NULL and free()/recursion
+ * stay safe. switch_stmt.defaultCase aliases a node inside .cases, so it is not
+ * freed here (the .cases chain owns it). */
+void freeAST(ASTNode *node) {
+  if (!node)
+    return;
+
+  switch (node->type) {
+  case NODE_NUM:
+  case NODE_FLOAT:
+  case NODE_BOOL:
+  case NODE_BREAK:
+    break;
+
+  case NODE_VAR:
+  case NODE_DECL:
+  case NODE_CHAR_DECL:
+  case NODE_FLOAT_DECL:
+  case NODE_BOOL_DECL:
+    free(node->data.name);
+    break;
+
+  case NODE_BINOP:
+    freeAST(node->data.binop.left);
+    freeAST(node->data.binop.right);
+    break;
+
+  case NODE_UNARY_OP:
+    freeAST(node->data.unary.expr);
+    break;
+
+  case NODE_ASSIGN:
+    free(node->data.assign.var);
+    freeAST(node->data.assign.value);
+    break;
+
+  case NODE_PRINT:
+  case NODE_EXPR_STMT:
+  case NODE_RETURN:
+    freeAST(node->data.expr);
+    break;
+
+  case NODE_STMT_LIST:
+    freeAST(node->data.stmtlist.stmt);
+    freeAST(node->data.stmtlist.next);
+    break;
+
+  case NODE_BLOCK:
+    freeAST(node->data.block_items);
+    break;
+
+  case NODE_IF:
+    freeAST(node->data.if_stmt.condition);
+    freeAST(node->data.if_stmt.thenBranch);
+    freeAST(node->data.if_stmt.elseBranch);
+    break;
+
+  case NODE_SWITCH:
+    freeAST(node->data.switch_stmt.expr);
+    freeAST(node->data.switch_stmt.cases);
+    break;
+
+  case NODE_CASE:
+    freeAST(node->data.case_stmt.valueExpr);
+    freeAST(node->data.case_stmt.statements);
+    free(node->data.case_stmt.label);
+    freeAST(node->data.case_stmt.next);
+    break;
+
+  case NODE_CONDITIONAL:
+    freeAST(node->data.conditional.condition);
+    freeAST(node->data.conditional.trueExpr);
+    freeAST(node->data.conditional.falseExpr);
+    break;
+
+  case NODE_ARRAY_DECL:
+    free(node->data.array_decl.name);
+    break;
+
+  case NODE_ARRAY_ASSIGN:
+    free(node->data.array_assign.name);
+    freeAST(node->data.array_assign.index);
+    freeAST(node->data.array_assign.value);
+    break;
+
+  case NODE_ARRAY_ACCESS:
+    free(node->data.array_access.name);
+    freeAST(node->data.array_access.index);
+    break;
+
+  case NODE_STRUCT_DEF:
+    free(node->data.struct_def.name);
+    freeAST(node->data.struct_def.fields);
+    break;
+
+  case NODE_STRUCT_FIELD:
+    free(node->data.struct_field.fieldName);
+    freeAST(node->data.struct_field.next);
+    break;
+
+  case NODE_STRUCT_VAR_DECL:
+    free(node->data.struct_var_decl.structName);
+    free(node->data.struct_var_decl.varName);
+    break;
+
+  case NODE_STRUCT_ASSIGN:
+    free(node->data.struct_assign.varName);
+    free(node->data.struct_assign.fieldName);
+    freeAST(node->data.struct_assign.value);
+    break;
+
+  case NODE_STRUCT_ACCESS:
+    free(node->data.struct_access.varName);
+    free(node->data.struct_access.fieldName);
+    break;
+
+  case NODE_FUNC_DECL:
+    free(node->data.func_decl.name);
+    freeAST(node->data.func_decl.params);
+    freeAST(node->data.func_decl.body);
+    break;
+
+  case NODE_FUNC_CALL:
+    free(node->data.func_call.name);
+    freeAST(node->data.func_call.args);
+    break;
+
+  case NODE_PARAM:
+    free(node->data.param.name);
+    free(node->data.param.structType);
+    break;
+
+  case NODE_PARAM_LIST:
+  case NODE_ARG_LIST:
+  case NODE_FUNC_LIST:
+    freeAST(node->data.list.item);
+    freeAST(node->data.list.next);
+    break;
+
+  case NODE_WHILE:
+    freeAST(node->data.while_stmt.condition);
+    freeAST(node->data.while_stmt.body);
+    break;
+  }
+
+  free(node);
 }
 
 /* === Literal and identifier node builders === */

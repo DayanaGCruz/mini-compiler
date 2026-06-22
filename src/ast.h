@@ -272,5 +272,6 @@ ASTNode *createConditionalExpr(ASTNode *cond, ASTNode *trueExpr,
 ASTNode *createWhile(ASTNode *cond, ASTNode *body);
 
 void printAST(ASTNode *node, int level);
+void freeAST(ASTNode *node);
 
 #endif
