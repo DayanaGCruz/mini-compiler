@@ -1,0 +1,47 @@
+name: CI
+
+on: [push, pull_request]
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install flex and bison
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y flex bison
+
+      # Generated scanner/parser, objects and binary are not committed, so this
+      # is a full from-source build. -Werror gates the build on warnings.
+      - name: Build (treat warnings as errors)
+        run: make CFLAGS="-g -Wall -Wextra -Werror"
+
+      # Every valid sample must compile to MIPS without error. This does not
+      # need a MIPS simulator; it exercises the whole front end + codegen.
+      - name: Compile every sample program
+        run: |
+          set -euo pipefail
+          for f in tests/*.cm; do
+            echo "==> $f"
+            ./minicompiler "$f" /tmp/out.s > /dev/null
+          done
+
+      # These programs contain static errors and must be rejected (non-zero
+      # exit). The other negative-tests fail only at runtime / are DCE demos,
+      # so they are intentionally excluded here.
+      - name: Diagnostics samples must be rejected at compile time
+        run: |
+          set -euo pipefail
+          for f in \
+            negative-tests/array_and_struct_errors.cm \
+            negative-tests/division_by_zero.cm \
+            negative-tests/function_argument_errors.cm \
+            negative-tests/identifier_errors.cm; do
+            echo "==> $f (expected: rejected)"
+            if ./minicompiler "$f" /tmp/out.s > /dev/null 2>&1; then
+              echo "ERROR: $f compiled cleanly but should have been rejected"
+              exit 1
+            fi
+          done

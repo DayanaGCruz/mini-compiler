@@ -1,5 +1,6 @@
 # C-Minus → MIPS Compiler
 
+[![CI](https://github.com/DayanaGCruz/mini-compiler/actions/workflows/ci.yml/badge.svg)](https://github.com/DayanaGCruz/mini-compiler/actions/workflows/ci.yml)
 ![language](https://img.shields.io/badge/language-C-blue.svg)
 ![front%20end](https://img.shields.io/badge/front%20end-flex%20%2B%20bison-informational.svg)
 ![target](https://img.shields.io/badge/target-MIPS32-orange.svg)
