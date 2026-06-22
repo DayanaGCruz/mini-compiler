@@ -1,55 +1,69 @@
-CC = gcc
-LEX = flex
-YACC = bison
-CFLAGS = -g -Wall
+# C-Minus -> MIPS compiler.
+#
+# Sources live in src/. Everything generated (Flex/Bison output, object files,
+# auto-dependency files) is written to build/; only the final binary lands at
+# the repo root. Run `make` to build, `make test` to run the suite, `make clean`
+# to wipe all generated files.
 
-# Simple build pipeline: run Flex/Bison to refresh the scanner and parser, then
-# compile each C translation unit before linking everything into `minicompiler`.
+CC       := gcc
+LEX      := flex
+YACC     := bison
 
-TARGET = minicompiler
-OBJS = lex.yy.o parser.tab.o main.o ast.o symtab.o codegen.o tac.o errors.o
+SRC_DIR   := src
+BUILD_DIR := build
+TARGET    := minicompiler
+
+# CPPFLAGS holds include paths so it survives a `make CFLAGS=...` override
+# (e.g. CI builds with -Werror). DEPFLAGS emits .d files for header tracking.
+CPPFLAGS := -I$(SRC_DIR) -I$(BUILD_DIR)
+CFLAGS   := -g -Wall
+DEPFLAGS := -MMD -MP
+
+# Hand-written translation units (compiled from src/).
+SOURCES := main.c ast.c symtab.c codegen.c tac.c errors.c
+OBJECTS := $(addprefix $(BUILD_DIR)/,$(SOURCES:.c=.o))
+
+# Flex/Bison generated translation units (compiled from build/).
+GEN_OBJECTS := $(BUILD_DIR)/parser.tab.o $(BUILD_DIR)/lex.yy.o
+
+ALL_OBJECTS := $(GEN_OBJECTS) $(OBJECTS)
 
 all: $(TARGET)
 
-$(TARGET): $(OBJS)
-	$(CC) $(CFLAGS) -o $(TARGET) $(OBJS)
+$(TARGET): $(ALL_OBJECTS)
+	$(CC) $(CFLAGS) -o $@ $^
 
-lex.yy.c: scanner.l parser.tab.h
-	$(LEX) scanner.l
+# Bison generates the parser and the token header consumed by the scanner.
+$(BUILD_DIR)/parser.tab.c $(BUILD_DIR)/parser.tab.h: $(SRC_DIR)/parser.y | $(BUILD_DIR)
+	$(YACC) -d -o $(BUILD_DIR)/parser.tab.c $<
 
-parser.tab.c parser.tab.h: parser.y
-	$(YACC) -d parser.y
+# Flex needs Bison's token header to exist first.
+$(BUILD_DIR)/lex.yy.c: $(SRC_DIR)/scanner.l $(BUILD_DIR)/parser.tab.h | $(BUILD_DIR)
+	$(LEX) -o $@ $<
 
-lex.yy.o: lex.yy.c
-	$(CC) $(CFLAGS) -c lex.yy.c
+# Compile hand-written sources.
+$(BUILD_DIR)/%.o: $(SRC_DIR)/%.c | $(BUILD_DIR)
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(DEPFLAGS) -c $< -o $@
 
-parser.tab.o: parser.tab.c
-	$(CC) $(CFLAGS) -c parser.tab.c
+# Compile generated sources (explicit rules take precedence over the pattern).
+$(BUILD_DIR)/parser.tab.o: $(BUILD_DIR)/parser.tab.c
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(DEPFLAGS) -c $< -o $@
 
-main.o: main.c ast.h codegen.h tac.h
-	$(CC) $(CFLAGS) -c main.c
+$(BUILD_DIR)/lex.yy.o: $(BUILD_DIR)/lex.yy.c
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(DEPFLAGS) -c $< -o $@
 
-ast.o: ast.c ast.h
-	$(CC) $(CFLAGS) -c ast.c
+$(BUILD_DIR):
+	mkdir -p $(BUILD_DIR)
 
-symtab.o: symtab.c symtab.h
-	$(CC) $(CFLAGS) -c symtab.c
-
-codegen.o: codegen.c codegen.h ast.h symtab.h
-	$(CC) $(CFLAGS) -c codegen.c
-
-tac.o: tac.c tac.h ast.h
-	$(CC) $(CFLAGS) -c tac.c
-
-errors.o: errors.c errors.h
-	$(CC) $(CFLAGS) -c errors.c
-
-clean:
-	rm -f $(TARGET) $(OBJS) lex.yy.c parser.tab.c parser.tab.h *.s
-
-# Build, then compile and run every sample, diffing output against its .expected
-# baseline. Requires `spim` on PATH.
+# Build, then compile and run every sample, diffing output against its
+# .expected baseline. Requires `spim` on PATH.
 test: $(TARGET)
 	tests/run_tests.sh
+
+clean:
+	rm -rf $(BUILD_DIR) $(TARGET) *.s
+
+# Pull in auto-generated header dependencies (ignored if absent).
+-include $(ALL_OBJECTS:.o=.d)
 
 .PHONY: all clean test

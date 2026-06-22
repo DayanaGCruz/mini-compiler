@@ -41,6 +41,9 @@ MIPS simulator.
 Each phase is a separate translation unit communicating through the shared `ASTNode`
 and `TACInstr` types, so a stage can be read, tested, or replaced in isolation.
 
+See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for a phase-by-phase walkthrough of the
+implementation.
+
 ---
 
 ## Example
@@ -153,18 +156,22 @@ make test    # builds, then compiles+runs every sample and diffs against its .ex
 ## Project layout
 
 ```
-scanner.l / parser.y     Lexer and grammar (flex / bison)
-ast.c, ast.h             AST node definitions and constructors
-symtab.c, symtab.h       Symbol table: scopes, offsets, struct layouts
-tac.c, tac.h             TAC generation + the four optimization passes
-codegen.c, codegen.h     MIPS code generation
-errors.c, errors.h       Centralized diagnostics and identifier/scope tables
-main.c                   CLI, phase orchestration, benchmarking
-tests/, negative-tests/  Sample programs and golden outputs
+src/                       Compiler sources
+  scanner.l / parser.y     Lexer and grammar (flex / bison)
+  ast.c, ast.h             AST node definitions and constructors
+  symtab.c, symtab.h       Symbol table: scopes, offsets, struct layouts
+  tac.c, tac.h             TAC generation + the four optimization passes
+  codegen.c, codegen.h     MIPS code generation
+  errors.c, errors.h       Centralized diagnostics and identifier/scope tables
+  main.c                   CLI, phase orchestration, benchmarking
+docs/                      ARCHITECTURE.md — phase-by-phase walkthrough
+tests/, negative-tests/    Sample programs and golden outputs
+build/                     Generated objects + flex/bison output (git-ignored)
 ```
 
-Generated files (`lex.yy.c`, `parser.tab.*`, `*.o`, the `minicompiler` binary, and emitted
-`*.s`) are produced by `make` and are **not** committed; run `make clean` to remove them.
+`make` writes all generated files — Flex/Bison output and object files into `build/`, and the
+`minicompiler` binary at the repo root — none of which are committed; run `make clean` to
+remove them.
 
 ## Limitations / scope
 
