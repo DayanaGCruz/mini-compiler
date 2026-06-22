@@ -47,4 +47,9 @@ errors.o: errors.c errors.h
 clean:
 	rm -f $(TARGET) $(OBJS) lex.yy.c parser.tab.c parser.tab.h *.s
 
-.PHONY: all clean
+# Build, then compile and run every sample, diffing output against its .expected
+# baseline. Requires `spim` on PATH.
+test: $(TARGET)
+	tests/run_tests.sh
+
+.PHONY: all clean test
