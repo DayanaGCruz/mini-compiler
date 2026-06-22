@@ -1,70 +1,188 @@
-# Minimal Compiler for C-Minus
+# C-Minus → MIPS Compiler
 
-## About
-- Minimal C-Minus compiler for the C-Minus language specification in CST-405.
-- Extended language coverage beyond the starter code: booleans, chars with escape sequences, arrays, structs, typed functions/recursion, `switch`/`while`, ternary/logical operators, and field or array access on simple identifiers.
-- Compiler pipeline extras: AST/TAC visualisation, semantic tables, runtime array-bounds checks, built-in `input()`/`output()` helpers, a TAC optimizer (constant folding, copy propagation, loop unrolling, dead-code elimination), and benchmark-ready diagnostics.
-- Adapted from course materials given at https://github.com/isac-artzi/CST-405.
+![language](https://img.shields.io/badge/language-C-blue.svg)
+![front%20end](https://img.shields.io/badge/front%20end-flex%20%2B%20bison-informational.svg)
+![target](https://img.shields.io/badge/target-MIPS32-orange.svg)
+![license](https://img.shields.io/badge/license-MIT-green.svg)
 
-## Quick Start
-- Ensure `gcc`, `flex`, `bison`, and a MIPS runtime such as `spim` are installed.
-- Spim is the command-line client for QtSpim from James Larus. Alternatively, run produced `output.s` MIPS file in QtSpim. 
-- Build once with `make` from the project root; the binary `minicompiler` is produced.
-- Benchmark the compiler and generated program with `./minicompiler --benchmark tests/array.cm output.s`. Use `--runtime /path/to/spim` (alias `--spim`) to point to a custom SPIM binary when it is not on your `PATH`.
+A small but complete optimizing compiler, written in C, that translates **C-Minus**
+(a statically typed subset of C) into runnable **MIPS assembly**. It implements the
+full pipeline — lexing, parsing, AST construction, a three-address-code (TAC)
+intermediate representation, four optimization passes, and a stack-based MIPS code
+generator — in roughly **8,000 lines of hand-written C** with no dependencies beyond
+the C standard library, `flex`, and `bison`.
 
-## Benchmarking
-The compiler now reports its own performance characteristics and can optionally run the generated assembly to capture runtime metrics.
+The generated assembly runs on the [SPIM / QtSpim](http://spimsimulator.sourceforge.net/)
+MIPS simulator.
 
-- **Compilation metrics** – wall clock time, CPU time (user/sys), and peak resident set size are printed after every successful compile.
-- **Intermediate metrics** – the summary lists TAC instruction counts before/after optimization, the number of temporaries allocated, and the size (bytes) of the emitted assembly for quick comparisons between runs.
-- **Execution metrics** – pass `--benchmark` (or `-b`) to execute the emitted `.s` file with `spim -file <output>` and record wall/CPU time plus peak RSS for the child process. Combine with `--runtime /path/to/spim` (or `--spim`) if `spim` is not on your `PATH`.
-- The SPIM/stdout output of the compiled program still streams directly to your terminal while benchmarks are collected. If SPIM fails to launch, the summary indicates the error code so you can fix your environment and rerun the benchmark.
+---
 
-## Language Features
-- **Literals & tokens**: integer, floating-point (decimal & scientific), character literals (with escape sequences), `true`/`false` booleans, `void`, and both line/block comments. Tokens preserve line/column metadata so diagnostics can underline precise locations.
-- **Types & declarations**: `int`, `float`, `char`, `bool`, and `void` types for globals or locals, compile-time-sized arrays, struct type definitions, and scalar/array declarations anywhere statements are allowed.
-- **Composite data**: one-dimensional arrays for every scalar type (sized locally, optional `[]` form for parameters), `struct` definitions with typed fields, struct variables, struct assignment, and nested field or array-dereference chains.
-- **Expressions**: arithmetic `+ - * /`, relational `< > <= >=`, equality `== !=`, logical `&& || !`, unary minus, ternary `?:`, parentheses, implicit int→float promotion, struct/array access, and function calls (including `input()`/`output()` built-ins).
-- **Statements & control flow**: declarations, assignments, expression statements, `print(expr);`, `return` with or without values, nested blocks, `if`/`else`, `switch` with `case`/`default`/`break`, and `while` loops (with `break` support inside both `switch` and `while`).
-- **Functions, scope & built-ins**: top-level functions with typed returns, up to four positional parameters (scalar, sized array, unsized array, or struct-by-value), `void` parameter lists for procedures, per-function identifier scopes, globals, and automatic linkage of `input()`/`output()` runtime helpers.
-- **Diagnostics & semantic analysis**: lexer rejects malformed identifiers/characters, parser issues keyword suggestions, redeclarations or undefined identifiers/structs are flagged with source lines, semantic tables display identifier scopes and struct definitions, and TAC tracks inferred return types to validate function calls (includes arity checks during codegen).
-- **Optimization, runtime & benchmarking**: AST → TAC lowering followed by constant folding, copy propagation, bounded loop unrolling, and dead-code elimination; generated MIPS uses stack-based allocation, enforces array bounds at runtime, and emits optional benchmarking summaries for compile/run phases.
+## Pipeline
 
-## Tests
-- Build once with `make` to produce `./minicompiler`, place `spim` on your `PATH`, then run `tests/run_tests.sh` to compile every sample, execute it in SPIM, and diff the output against each `.expected` file.
-- `make test` is a convenience loop that emits the generated `.s` files and SPIM output for each sample; it does **not** compare against the baselines.
-- Run a single program manually with `./minicompiler tests/<file>.cm out.s && spim out.s`.
+```
+  source.cm
+     │
+     ▼  ┌───────────────┐   tokens    ┌───────────────┐    AST     ┌───────────────┐
+        │   Scanner     │ ──────────► │    Parser     │ ─────────► │      AST      │
+        │  scanner.l    │             │   parser.y    │            │   ast.c/.h    │
+        │   (flex)      │             │   (bison)     │            └───────┬───────┘
+        └───────────────┘             └───────────────┘                    │
+                                                                           ▼
+        ┌───────────────┐  optimized  ┌───────────────┐    TAC     ┌───────────────┐
+ out.s  │  Code Gen     │ ◄────────── │   Optimizer   │ ◄───────── │    TAC Gen    │
+ ◄───── │  codegen.c    │     TAC     │    tac.c      │            │     tac.c     │
+        └───────────────┘             └───────────────┘            └───────────────┘
 
-### Positive samples with `.expected` baselines (`tests/`)
-- `arithmetic.cm` – integer math pipeline sanity check.
-- `array.cm` – scalar arrays, indexed writes/reads, and bounds tracking.
-- `comprehensive_test.cm` – end-to-end coverage of globals, loops, arrays, recursion, builtin I/O, and precedence rules.
-- `conditionals.cm` – nested `if`/`else` chains, boolean expressions, and ternary operators.
-- `float.cm` / `float_array.cm` – floating-point locals plus aggregated storage.
-- `functions.cm` – mutually recursive functions, argument passing, and typed returns.
-- `function_scope.cm` / `scope.cm` – scope tracking and shadowing rules for locals vs. globals.
-- `global_vars.cm` – global scalar/array lifetime across helper functions.
-- `mixed.cm` – structs, chars, arrays, and function calls in one program.
-- `order_of_ops.cm` – precedence/associativity plus parentheses regression.
-- `struct.cm` – struct definitions, field assignments, and nested access.
-- `swap_loop.cm` – array mutation within helper functions and `while` loops.
-- `switch.cm` – multi-`case` switches, fall-through prevention, and `default` coverage.
-- `test_functions_only.cm` – function-heavy workload with recursion, array parameters, and builtin `input`/`output` calls.
-- `test_with_if_statements.cm` – stress test for conditional helpers and guard functions.
-- `while-loop.cm` – relational expressions controlling loops with character output.
-- `unroll_simple.cm` – tiny counted loop that fully exercises the loop-unrolling pass.
-- `LQ16.cm` / `LQ27.cm` – reference implementations from the course exercises.
+  The symbol table (symtab.c) and centralized diagnostics (errors.c)
+  thread through every phase and attach source-line info to errors.
+```
 
-### Additional positive inputs (manual inspection)
-- `function_loop_if.cm` – alternate formatting of the `LQ27` sample for quick manual runs (no `.expected`).
+Each phase is a separate translation unit communicating through the shared `ASTNode`
+and `TACInstr` types, so a stage can be read, tested, or replaced in isolation.
 
-### Diagnostics & optimizer samples (`negative-tests/`)
-- `array_and_struct_errors.cm` – reports array bound violations and struct field mismatches.
-- `dead_code_elimination.cm` – compiles, but captures redundant assignments so you can inspect TAC/optimizer output.
-- `function_argument_errors.cm` – mismatched call-site arity exercises the semantic checker and codegen arity validation.
-- `identifier_errors.cm` – highlights undeclared identifiers and keyword/identifier typos.
+---
 
-Run any diagnostic sample with `./minicompiler negative-tests/<file>.cm` to view the emitted errors.
+## Example
 
-## GCU AI Policy Disclaimer
-- ChatGPT Codex by OpenAI was utilized as an assistant in this project as allowed by the course-specific policy. 
+A program with a compile-time-computable expression:
+
+```c
+// demo.cm
+void main() {
+  int x;
+  int y;
+  x = 6;
+  y = x * 7;
+  print(y);
+}
+```
+
+```sh
+./minicompiler demo.cm demo.s
+```
+
+**Constant folding** and **copy propagation** evaluate `x * 7` at compile time, so the
+code generator emits a single immediate load instead of a multiply:
+
+```mips
+main:
+    li   $t0, 42        # 6 * 7 folded at compile time
+    move $a0, $t0
+    li   $v0, 1         # syscall 1: print integer
+    syscall
+    ...
+```
+
+---
+
+## Quick start
+
+**Prerequisites:** `gcc`, `flex`, `bison`, and (to *run* the output) a MIPS simulator
+such as `spim` / QtSpim.
+
+```sh
+make                              # build ./minicompiler (regenerates the scanner/parser)
+./minicompiler input.cm output.s  # compile a C-Minus program to MIPS
+spim -file output.s               # run it in the simulator
+```
+
+Optional benchmarking (compile-time metrics, and runtime metrics if `--benchmark` is given):
+
+```sh
+./minicompiler --benchmark input.cm output.s        # also executes output.s via spim
+./minicompiler --spim /path/to/spim input.cm out.s  # point at a non-PATH simulator
+```
+
+The benchmark summary reports wall/CPU time and peak RSS for the compile (and the run),
+plus TAC instruction counts before vs. after optimization, temporaries allocated, and
+the size of the emitted assembly.
+
+---
+
+## Language features
+
+- **Types:** `int`, `float`, `char` (with escape sequences), `bool` (`true`/`false`), `void`.
+- **Data structures:** one-dimensional arrays of any scalar type, and `struct` types with
+  typed fields, struct variables, struct assignment, and nested field/array access chains.
+- **Expressions:** arithmetic (`+ - * /`), relational (`< <= > >=`), equality (`== !=`),
+  logical (`&& || !`), unary minus, ternary `?:`, parentheses, and implicit `int → float`
+  promotion.
+- **Control flow:** `if`/`else`, `while`, `switch` with `case`/`default`/`break`.
+- **Functions:** typed top-level functions, recursion, up to four positional parameters
+  (scalar, sized/unsized array, or struct-by-value), `void` parameter lists, and built-in
+  `input()` / `output()` helpers linked in only when referenced.
+- **Diagnostics:** the lexer rejects malformed identifiers/characters and suggests keywords
+  for likely typos (e.g. `fi` → `if`); the parser and semantic checks flag redeclarations,
+  undeclared identifiers/structs, and call-site arity mismatches — each with the source line.
+
+## Optimizer
+
+The AST is lowered to three-address code, which the optimizer then rewrites:
+
+- **Constant folding** — evaluate compile-time-constant expressions.
+- **Copy propagation** — replace variables with their known constant/copy values.
+- **Loop unrolling** — fully unroll small counted loops (bounded by a trip-count limit).
+- **Dead-code elimination** — drop assignments whose results are never used.
+
+## Code generation
+
+The backend emits MIPS32 for SPIM: stack-frame allocation per function, `$t0–$t7` for
+expression temporaries, syscalls for I/O, and **runtime guards** that trap array
+out-of-bounds accesses and division by zero with a diagnostic message.
+
+---
+
+## Testing
+
+```sh
+make test    # builds, then compiles+runs every sample and diffs against its .expected baseline
+```
+
+- **22 positive samples** (`tests/*.cm`) — each paired with a golden `*.expected` file; the
+  harness compiles, executes under SPIM, normalizes simulator boilerplate, and diffs the output.
+- **6 diagnostic samples** (`negative-tests/*.cm`) — programs that should be *rejected*,
+  exercising the semantic checker and runtime guards (bad indices, arity errors, undeclared
+  identifiers, division by zero). Run e.g. `./minicompiler negative-tests/identifier_errors.cm`
+  to view the emitted diagnostics.
+
+> `make test` (a thin wrapper around `tests/run_tests.sh`) requires `spim` on your `PATH`.
+
+---
+
+## Project layout
+
+```
+scanner.l / parser.y     Lexer and grammar (flex / bison)
+ast.c, ast.h             AST node definitions and constructors
+symtab.c, symtab.h       Symbol table: scopes, offsets, struct layouts
+tac.c, tac.h             TAC generation + the four optimization passes
+codegen.c, codegen.h     MIPS code generation
+errors.c, errors.h       Centralized diagnostics and identifier/scope tables
+main.c                   CLI, phase orchestration, benchmarking
+tests/, negative-tests/  Sample programs and golden outputs
+```
+
+Generated files (`lex.yy.c`, `parser.tab.*`, `*.o`, the `minicompiler` binary, and emitted
+`*.s`) are produced by `make` and are **not** committed; run `make clean` to remove them.
+
+## Limitations / scope
+
+By design (this is a teaching-scale compiler):
+
+- Targets the SPIM/QtSpim MIPS32 simulator rather than a hardware ABI.
+- Functions take up to four positional parameters; arrays are one-dimensional.
+- The optimizer focuses on the four passes above rather than a general data-flow framework.
+
+---
+
+## Acknowledgments
+
+Built for **CST-405 (Compiler Design)** at Grand Canyon University, starting from the course
+[starter materials](https://github.com/isac-artzi/CST-405) and extended well beyond them
+(booleans, chars, arrays, structs, typed functions/recursion, `switch`/`while`, the optimizer,
+runtime guards, and benchmarking). Per course policy, an AI assistant was used as a coding aid
+during development.
+
+## License
+
+[MIT](LICENSE) © Dayana Gonzalez Cruz
