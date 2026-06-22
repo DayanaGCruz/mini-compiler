@@ -60,10 +60,16 @@ $(BUILD_DIR):
 test: $(TARGET)
 	tests/run_tests.sh
 
+# Run the diagnostic (negative) tests: programs that must be rejected with a
+# specific message, plus the optimizer/runtime-guard demos that must compile.
+# No simulator required.
+test-negative: $(TARGET)
+	negative-tests/run_negative_tests.sh
+
 clean:
 	rm -rf $(BUILD_DIR) $(TARGET) *.s
 
 # Pull in auto-generated header dependencies (ignored if absent).
 -include $(ALL_OBJECTS:.o=.d)
 
-.PHONY: all clean test
+.PHONY: all clean test test-negative
