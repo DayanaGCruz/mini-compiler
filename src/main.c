@@ -359,6 +359,7 @@ int main(int argc, char* argv[]) {
         printf("║                  COMPILATION SUCCESSFUL!                   ║\n");
         printf("║         Run the output file in a MIPS simulator            ║\n");
         printf("╚════════════════════════════════════════════════════════════╝\n");
+        freeAST(root);
         fclose(yyin);
         return 0;
     }
@@ -372,6 +373,7 @@ fail:
         printf("  • Missing semicolons or mismatched braces\n");
         printf("  • Undeclared or misspelled identifiers\n");
         printf("  • Illegal characters in the source file\n");
+        freeAST(root);
         if (yyin)
             fclose(yyin);
         return 1;

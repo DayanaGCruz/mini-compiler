@@ -57,6 +57,12 @@ ASTNode* root = NULL;          /* Root of the Abstract Syntax Tree */
               case_stmt_body while_stmt top_level_list top_level_item
 %type <dataType> type
 
+/* Identifier strings come from the lexer's strdup(). Rules that consume an ID
+ * free it in their action; this destructor frees IDs that are instead discarded
+ * during error recovery, so no token text leaks on either path. */
+%destructor { free($$); } <str>
+%destructor { freeAST($$); } <node>
+
 /* OPERATOR PRECEDENCE AND ASSOCIATIVITY */
 %right '?' ':'
 %left OR
@@ -76,9 +82,12 @@ ASTNode* root = NULL;          /* Root of the Abstract Syntax Tree */
 
 /* PROGRAM RULE - Entry point of our grammar */
 program:
-    top_level_list  { 
+    top_level_list  {
+        /* The tree lives in the global `root` (freed by main). Detach it from
+         * the start symbol so Bison's end-of-parse destructor does not free the
+         * live AST. */
         root = $1;
-        $$ = $1;     }
+        $$ = NULL;   }
     ;
 
 /* top_level_list folds function and struct definitions into one list so the
@@ -101,10 +110,12 @@ func_decl:
          type ID '(' { enterIdentifierScope(); } param_list ')' '{' stmt_list '}' {
           exitIdentifierScope();
           $$ = createFuncDecl($1, $2, $5, $8);
+          free($2);
         }
         | type ID '(' { enterIdentifierScope(); } ')' '{' stmt_list '}' {
           exitIdentifierScope();
           $$ = createFuncDecl($1, $2, NULL, $7);
+          free($2);
         }
         ;
 
@@ -244,6 +255,7 @@ decl
       } else {
         $$ = createDecl($2);
       }
+      free($2);
     }
     | type ID '[' LITERAL_NUM ']' ';' {
       declareIdentifier($2, @2.first_line);
