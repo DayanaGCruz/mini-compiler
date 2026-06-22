@@ -6,7 +6,6 @@ MINICOMPILER="$REPO_ROOT/minicompiler"
 TEST_DIR="$REPO_ROOT/tests"
 
 declare -A TEST_INPUTS
-TEST_INPUTS["test_functions_only"]=$'2\n3\n4\n'
 TEST_INPUTS["test_with_if_statements"]=$'1\n2\n3\n'
 
 if [[ ! -x "$MINICOMPILER" ]]; then
